@@ -25,12 +25,6 @@ let () =
   (* Open file and convert to right format *)
   let graph = gmap (from_file infile) int_of_string in
 
-  (* Executes Ford Fulkerson's algorithm on user's inputs *)
-  let residual_graph = ford_fulkerson graph source sink in 
-
-  (* Creates the final flow graph from the residual graph *)
-  let flow_graph = build_flow_graph graph residual_graph in
-
   (* Export the graph that has been read. *)
   let () = export outfile flow_graph in
 
