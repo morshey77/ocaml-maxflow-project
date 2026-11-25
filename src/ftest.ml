@@ -1,7 +1,6 @@
 open Gfile
-open Tools
-open Ff
-    
+open Tricount
+
 let () =
   (* Check the number of command-line arguments *)
   if Array.length Sys.argv <> 5 then
@@ -15,18 +14,10 @@ let () =
       exit 0
     end ;
 
-  (* Arguments are : infile(1) source-id(2) sink-id(3) outfile(4) *)
-  let infile = Sys.argv.(1)
-  and outfile = Sys.argv.(4)
-  and source = int_of_string Sys.argv.(2)
-  and sink = int_of_string Sys.argv.(3)
-  in
-
-  (* Open file and convert to right format *)
-  let graph = gmap (from_file infile) int_of_string in
+  (* Export the graph that has been read. *)
+  let list = from_file_tricount "tricountfile" in
+  let result = tricount list in 
 
   (* Export the graph that has been read. *)
-  let () = export outfile flow_graph in
-
-  ()
+  export "outfile" result
 
