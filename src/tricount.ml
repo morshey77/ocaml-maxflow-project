@@ -2,71 +2,46 @@ open Ff
 open Graph
 
 let tricount (lst: (string * int * int) list) = 
-  let table = Hashtbl.create (List.length lst) in
-  let n = ref 2 in
-  let graph = ref empty_graph in 
-
-  graph := new_node !graph 0;
-  graph := new_node !graph 1;
-
-  List.iter
-    (fun (name, paid, received) ->
-      let id = !n in
-      graph := new_node !graph id;
-      Hashtbl.add table name id;
-      incr n;
-      if received > paid then
-        graph := new_arc !graph { src = 0; tgt = id; lbl = received - paid }
-      else if paid > received then
-        graph := new_arc !graph { src = id; tgt = 1; lbl = paid - received })
-    lst;
-
+  (* Classer chaque profil en créditeur ou créancié *)
   let spenders, receivers = 
     List.fold_left (fun (sp_lst, re_lst) (name, paid, received) ->
-      let id = Hashtbl.find table name in
-        if received > paid then sp_lst, (id, received - paid) :: re_lst
-        else if paid > received then (id, paid - received) :: sp_lst, re_lst
-        else sp_lst, re_lst
+      if received > paid then sp_lst, (name, received - paid) :: re_lst
+      else if paid > received then (name, paid - received) :: sp_lst, re_lst
+      else sp_lst, re_lst
     ) ([], []) lst in
 
-  
+  (* Classer par ordre de crédit / créance  *)
+  let receivers_sort = List.sort (fun (_, a) (_, b) -> compare b a) receivers in 
+  let spenders_sort = List.sort (fun (_, a) (_, b) -> compare b a) spenders in
 
-  let residual_graph = ford_fulkerson !graph 0 1 in  
-  build_flow_graph !graph residual_graph 
+  (* Créer le graph de base : source et puit *)
+  let graph = new_node (new_node empty_graph 0) 1 in 
 
-let tricount (lst: (string * int * int) list) = 
-  let table = Hashtbl.create (List.length lst) in
-  let n = ref 2 in
-  let graph = ref empty_graph in 
+  (* Créer des arcs de solde et leur assigner des ids *)
+  let gr, receivers_ids, next_id = List.fold_left
+    (fun (g, acc, id) (name, debt) ->
+      (new_arc (new_node g id) { src = 0; tgt = id; lbl = debt }, (id, name, debt)::acc, id+1)
+    ) (graph, [], 2) receivers_sort in
 
-  graph := new_node !graph 0;
-  graph := new_node !graph 1;
+  let gr, spenders_ids, _ = List.fold_left
+    (fun (g, acc, id) (name, paid) ->
+      (new_arc (new_node g id) { src = id; tgt = 1; lbl = paid }, (id, name, paid)::acc, id+1)
+    ) (gr, [], next_id) spenders_sort in
 
-  List.iter
-    (fun (name, _, _) ->
-      let id = !n in
-      graph := new_node !graph id;
-      Hashtbl.add table name id;
-      for i = 2 to id - 1 do
-        graph := new_arc !graph { src = id; tgt = i; lbl = max_int };
-        graph := new_arc !graph { src = i; tgt = id; lbl = max_int }
-      done;
-      incr n)
-    lst;
+  (* Ajouter les arrêtes *)
+  let graph = List.fold_left (
+    fun g (r_id, _, _) -> 
+      List.fold_left (
+        fun g (s_id, _, _) ->
+          new_arc g { src = r_id; tgt = s_id; lbl = max_int }
+      ) g spenders_ids
+  ) gr receivers_ids in
 
-  List.iter
-    (fun (name, paid, received) ->
-      let id = Hashtbl.find table name in
-      if received > paid then
-        graph := new_arc !graph { src = 0; tgt = id; lbl = received - paid }
-      else if paid > received then
-        graph := new_arc !graph { src = id; tgt = 1; lbl = paid - received })
-    lst;
+  let residual_graph = ford_fulkerson graph 0 1 in  
+  (build_flow_graph graph residual_graph, List.map (fun (id,name,_) -> (id,name)) (receivers_ids @ spenders_ids))
 
-  let residual_graph = ford_fulkerson !graph 0 1 in  
-  build_flow_graph !graph residual_graph 
-
-let from_file_tricount path =
+(* Lecture de la liste des dépenses *)
+let tricount_from_file path =
   let infile = open_in path in
 
   (* Approx users by counting lines *)
@@ -82,14 +57,14 @@ let from_file_tricount path =
 
   let table = Hashtbl.create (approx_user_count) in
   
-  (* Read all lines until end of file. *)
+  (* Lis toutes les lignes jusqu'à la fin du fichier *)
   let rec loop () =
     try
-      (* Remove leading and trailing spaces. *)
+      (* Retire les espaces et lignes vides *)
       let line = String.trim (input_line infile) in 
       if line <> "" && line.[0] <> '#' then
-        Scanf.sscanf line "%s %s %d" (
-          fun spender receiver value -> 
+        Scanf.sscanf line "%s a payé %d pour %s" (
+          fun spender value receiver -> 
             let paid, received = try Hashtbl.find table spender with Not_found -> (0,0) in
             Hashtbl.replace table spender (paid+value, received);
             let paid, received = try Hashtbl.find table receiver with Not_found -> (0,0) in
@@ -99,3 +74,23 @@ let from_file_tricount path =
   in loop ();
   close_in infile;
   Hashtbl.fold (fun people (paid, received) lst -> (people, paid, received) :: lst) table []
+
+
+(* Fichier de sortie utilisateur *)
+let tricount_to_file path (graph, names) =
+  let outfile = open_out path in
+  n_iter graph (fun node_id ->
+    if node_id <> 0 && node_id <> 1 then
+      List.iter (fun arc ->
+        if arc.tgt <> 1 then begin
+          let value = Scanf.sscanf arc.lbl "\"%d/%d\"" (fun n1 _ -> n1) in
+          if value > 0 then
+            Printf.fprintf outfile "%s doit rembourser %d à %s\n"
+              (List.assoc node_id names) value (List.assoc arc.tgt names)
+        end
+      ) (out_arcs graph node_id)
+  );
+  close_out outfile
+
+
+(* TODO : return comme l'entrée ; afichages liste de dépenses *) 

@@ -15,9 +15,7 @@ let () =
     end ;
 
   (* Export the graph that has been read. *)
-  let list = from_file_tricount "tricountfile" in
-  let result = tricount list in 
-
-  (* Export the graph that has been read. *)
-  export "outfile" result
-
+  let list = tricount_from_file "transctions_file" in
+  let (graph, names) = tricount list in 
+  tricount_to_file "result_file" (graph, names);
+  export Sys.argv.(4) graph;

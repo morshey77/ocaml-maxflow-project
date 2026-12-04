@@ -5,6 +5,8 @@ open Tools
   Returns either a path s->t where each label > 0 
   Or None
 *)
+
+(* Need to be change with a bfs *)
 let find_path gr s t = 
   let rec dfs current visited =
     if current = t then Some (List.rev (current :: visited))
@@ -14,6 +16,37 @@ let find_path gr s t =
           dfs tgt (current::visited)
         else None) (out_arcs gr current)
   in dfs s [] 
+
+(* Finds the shortest path with bellman ford (cost is a matrix of edges with costs)*)
+let find_path_with_cost gr costs s t =
+  (* size of the graph *)
+  let n = n_fold gr (fun acc _ -> acc + 1) 0 in
+
+  (* init the algo *)
+  let distance = Array.make n max_int in 
+  let predecessor = Array.make n (-1) in 
+
+  distance.(s) <- 0;
+
+  (* Finds the shortests paths*)
+  e_iter gr (
+      fun arc -> 
+      let new_dist = distance.(arc.src) + costs.(arc.src).(arc.tgt) in
+      if new_dist < distance.(arc.tgt) then begin
+        distance.(arc.tgt) <- new_dist;
+        predecessor.(arc.tgt) <- arc.src;
+      end 
+    );
+  
+  (* Builds the path from s to t *)
+  if distance.(t) = max_int then None 
+  else  
+    let rec nino acc id = 
+      if id = s then s::acc
+      else 
+        nino (id::acc) predecessor.(id)
+    in Some (nino [] t) 
+  
 
 (* Returns the capacity between vertecies u and v *)
 let get_capacity gr u v = 
@@ -57,3 +90,6 @@ let build_flow_graph cap_graph res_graph =
     let lbl_str = "\"" ^ string_of_int flow ^ "/" ^ string_of_int arc.lbl ^ "\"" in
     new_arc acc { src = arc.src; tgt = arc.tgt; lbl = lbl_str }
   ) (clone_nodes cap_graph)
+
+
+
