@@ -29,6 +29,7 @@ let find_path_with_cost gr costs s t =
   distance.(s) <- 0;
 
   (* Finds the shortests paths*)
+  for _ = 2 to n do
   e_iter gr (
       fun arc -> 
       let new_dist = distance.(arc.src) + costs.(arc.src).(arc.tgt) in
@@ -37,6 +38,7 @@ let find_path_with_cost gr costs s t =
         predecessor.(arc.tgt) <- arc.src;
       end 
     );
+  done;
   
   (* Builds the path from s to t *)
   if distance.(t) = max_int then None 
@@ -80,6 +82,16 @@ let rec ford_fulkerson gr s p =
   | None -> gr
   | Some path -> ford_fulkerson (update_graph gr path (find_min_capacity gr path)) s p
 
+(* El fordo tio with costs u know *)
+let ford_fulkerson_costs gr cost s p  = 
+	assert (s <> p);
+  e_iter gr (fun arc -> cost.(arc.tgt).(arc.src) <- -cost.(arc.src).(arc.tgt));
+  let rec loop gr = 
+    match find_path_with_cost gr cost s p with 
+    | None -> gr
+    | Some path -> loop (update_graph gr path (find_min_capacity gr path))
+  in loop gr
+
 (* 
   Returns the flow graph
 *)
@@ -88,6 +100,14 @@ let build_flow_graph cap_graph res_graph =
     let res_cap = get_capacity res_graph arc.src arc.tgt in
     let flow = arc.lbl - res_cap in
     let lbl_str = "\"" ^ string_of_int flow ^ "/" ^ string_of_int arc.lbl ^ "\"" in
+    new_arc acc { src = arc.src; tgt = arc.tgt; lbl = lbl_str }
+  ) (clone_nodes cap_graph)
+
+let build_expensive_flow_graph cap_graph res_graph cost =
+  e_fold cap_graph (fun acc arc ->
+    let res_cap = get_capacity res_graph arc.src arc.tgt in
+    let flow = arc.lbl - res_cap in
+    let lbl_str = "\"" ^ string_of_int cost.(arc.src).(arc.tgt) ^ " - " ^ string_of_int flow ^ "/" ^ string_of_int arc.lbl ^ "\"" in
     new_arc acc { src = arc.src; tgt = arc.tgt; lbl = lbl_str }
   ) (clone_nodes cap_graph)
 
